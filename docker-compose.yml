@@ -1,0 +1,21 @@
+services:
+  admin-dock:
+    build:
+      context: .
+    image: admin-dock:local
+    container_name: admin-dock
+    restart: unless-stopped
+    ports:
+      - "${ADMIN_DOCK_PORT:-3000}:3000"
+    volumes:
+      - admin-dock-data:/data
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "-", "http://127.0.0.1:3000/api/health"]
+      interval: 30s
+      timeout: 3s
+      retries: 3
+      start_period: 5s
+
+volumes:
+  admin-dock-data:
+

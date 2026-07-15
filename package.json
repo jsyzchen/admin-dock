@@ -1,0 +1,22 @@
+{
+  "name": "admin-dock",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "workspaces": [
+    "client"
+  ],
+  "scripts": {
+    "dev": "node scripts/dev.js",
+    "dev:server": "go run ./cmd/server",
+    "dev:client": "npm --workspace client run dev",
+    "build": "npm --workspace client run build",
+    "start": "go run ./cmd/server",
+    "test": "go test ./...",
+    "check": "npm run build && go test ./..."
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}
+

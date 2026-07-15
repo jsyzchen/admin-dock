@@ -1,0 +1,10 @@
+.git
+.gitignore
+node_modules
+client/dist
+data
+output
+.playwright-cli
+docs
+design
+

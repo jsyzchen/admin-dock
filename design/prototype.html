@@ -1,0 +1,399 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='9' fill='%235b5cf0'/%3E%3Crect x='8' y='8' width='6' height='6' rx='1.5' fill='white'/%3E%3Crect x='18' y='8' width='6' height='6' rx='1.5' fill='white'/%3E%3Crect x='8' y='18' width='6' height='6' rx='1.5' fill='white'/%3E%3Crect x='18' y='18' width='6' height='6' rx='1.5' fill='white' fill-opacity='.55'/%3E%3C/svg%3E" />
+  <title>后台书签首页 · UI 对比</title>
+  <style>
+    :root {
+      --ink: #171923;
+      --muted: #717784;
+      --subtle: #858b98;
+      --line: #e7e9f0;
+      --surface: #ffffff;
+      --canvas: #f6f7fb;
+      --brand: #5b5cf0;
+      --brand-dark: #4849d8;
+      --brand-soft: #eeefff;
+      --prod: #16845b;
+      --prod-soft: #e9f8f1;
+      --test: #bd6a0a;
+      --test-soft: #fff4df;
+      --dev: #7251d6;
+      --dev-soft: #f1edff;
+      --shadow-sm: 0 8px 28px rgba(30, 34, 60, .07);
+      --shadow-lg: 0 28px 80px rgba(42, 40, 86, .18);
+    }
+
+    * { box-sizing: border-box; }
+    html, body { width: 100%; min-width: 1180px; min-height: 100%; margin: 0; }
+    body {
+      font-family: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+      color: var(--ink);
+      background: #e9ebf2;
+      -webkit-font-smoothing: antialiased;
+    }
+    button, input { font: inherit; }
+    button { color: inherit; }
+    svg { display: block; }
+    .hidden-sprite { position: absolute; width: 0; height: 0; overflow: hidden; }
+    .screen { display: none; width: 100vw; min-height: 100vh; overflow: hidden; }
+    .screen.active { display: block; }
+
+    .brand { display: flex; align-items: center; gap: 11px; font-weight: 720; letter-spacing: -.02em; }
+    .brand-mark {
+      width: 36px; height: 36px; border-radius: 11px; position: relative;
+      background: linear-gradient(145deg, #7475ff 0%, #4c4ee8 100%);
+      box-shadow: 0 8px 20px rgba(82, 83, 229, .25);
+    }
+    .brand-mark::before {
+      content: ""; position: absolute; inset: 9px;
+      background:
+        linear-gradient(#fff, #fff) 0 0/7px 7px no-repeat,
+        linear-gradient(#fff, #fff) 100% 0/7px 7px no-repeat,
+        linear-gradient(#fff, #fff) 0 100%/7px 7px no-repeat,
+        linear-gradient(rgba(255,255,255,.58), rgba(255,255,255,.58)) 100% 100%/7px 7px no-repeat;
+      border-radius: 2px;
+    }
+    .brand-copy { display: flex; flex-direction: column; gap: 1px; }
+    .brand-copy strong { font-size: 15px; line-height: 18px; }
+    .brand-copy span { color: var(--subtle); font-size: 10px; font-weight: 620; letter-spacing: .08em; text-transform: uppercase; }
+
+    .icon { width: 18px; height: 18px; stroke: currentColor; fill: none; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+    .icon.sm { width: 15px; height: 15px; }
+    .icon.lg { width: 22px; height: 22px; }
+    .primary-btn {
+      height: 44px; padding: 0 18px; border: 0; border-radius: 12px; display: inline-flex; align-items: center; gap: 9px;
+      color: #fff; background: linear-gradient(180deg, #6667f5 0%, #5556e8 100%); font-weight: 650; font-size: 14px;
+      box-shadow: 0 7px 16px rgba(82, 83, 229, .22); cursor: pointer;
+    }
+    .primary-btn:hover { background: linear-gradient(180deg, #5f60ed, #4b4cd8); }
+    .primary-btn.large { height: 48px; padding: 0 22px; }
+
+    .search-box {
+      display: flex; align-items: center; gap: 11px; border: 1px solid #e2e4eb; background: #f8f9fb; color: #808694;
+      height: 44px; padding: 0 12px 0 15px; border-radius: 13px;
+    }
+    .search-box input { width: 100%; border: 0; outline: 0; background: transparent; color: var(--ink); font-size: 14px; }
+    .search-box input::placeholder { color: #a1a6b1; }
+    .kbd { height: 24px; min-width: 38px; padding: 0 7px; display: inline-flex; align-items: center; justify-content: center; border-radius: 7px; background: #fff; border: 1px solid #e2e4ea; color: #8b909c; font-size: 11px; box-shadow: 0 1px 1px rgba(20,25,40,.03); }
+
+    .app-icon {
+      display: grid; place-items: center; flex: 0 0 auto; color: #fff; font-weight: 760; letter-spacing: -.04em;
+      border: 1px solid rgba(255,255,255,.58); box-shadow: inset 0 1px 0 rgba(255,255,255,.34), 0 8px 18px rgba(35,40,70,.10);
+    }
+    .app-icon.card-size { width: 46px; height: 46px; border-radius: 13px; font-size: 17px; }
+    .app-icon.launch-size { width: 64px; height: 64px; border-radius: 18px; font-size: 23px; }
+    .app-icon.modal-size { width: 52px; height: 52px; border-radius: 15px; font-size: 19px; }
+    .gitlab { background: linear-gradient(145deg, #ff9c45, #e9512c); }
+    .grafana { background: linear-gradient(145deg, #ffba55, #f16a20); }
+    .jenkins { background: linear-gradient(145deg, #d75f68, #8e3046); }
+    .sentry { background: linear-gradient(145deg, #7966a9, #40305e); }
+    .apollo { background: linear-gradient(145deg, #6677ff, #3446d1); }
+    .superset { background: linear-gradient(145deg, #4ecac0, #1a8e98); }
+    .kibana { background: linear-gradient(145deg, #dd52a2, #92206f); }
+    .argo { background: linear-gradient(145deg, #4da8ff, #2667d8); }
+    .nexus { background: linear-gradient(145deg, #47b987, #137653); }
+    .harbor { background: linear-gradient(145deg, #54a4e8, #276bb4); }
+    .prometheus { background: linear-gradient(145deg, #f16a43, #b63428); }
+    .airflow { background: linear-gradient(145deg, #39b8cf, #5b4acb); }
+
+    .env { display: inline-flex; align-items: center; gap: 6px; border-radius: 999px; font-size: 11px; line-height: 24px; height: 24px; padding: 0 9px; font-weight: 680; }
+    .env::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
+    .env.prod { color: var(--prod); background: var(--prod-soft); }
+    .env.test { color: var(--test); background: var(--test-soft); }
+    .env.dev { color: var(--dev); background: var(--dev-soft); }
+
+    /* A · light console */
+    .screen-a { background: var(--canvas); }
+    .a-header { height: 80px; border-bottom: 1px solid #e9ebf1; background: rgba(255,255,255,.94); }
+    .a-header-inner { width: 1240px; height: 100%; margin: 0 auto; display: grid; grid-template-columns: 250px 1fr 250px; align-items: center; }
+    .a-header .search-box { width: 470px; justify-self: center; }
+    .a-header .primary-btn { justify-self: end; }
+    .a-main { width: 1240px; margin: 0 auto; padding: 42px 0 48px; }
+    .a-title-row { display: flex; justify-content: space-between; align-items: flex-end; }
+    .a-title h1 { margin: 0; font-size: 29px; line-height: 38px; letter-spacing: -.035em; }
+    .a-title p { margin: 6px 0 0; color: var(--muted); font-size: 14px; }
+    .view-switch { height: 36px; display: inline-flex; align-items: center; padding: 3px; border: 1px solid var(--line); background: #fff; border-radius: 10px; }
+    .view-switch button { width: 34px; height: 28px; display: grid; place-items: center; border: 0; background: transparent; color: #9aa0ad; border-radius: 7px; }
+    .view-switch button.active { color: var(--brand); background: var(--brand-soft); }
+    .filter-bar { display: flex; align-items: center; justify-content: space-between; margin: 27px 0 20px; }
+    .filter-tabs { display: flex; align-items: center; gap: 8px; }
+    .filter-tab {
+      height: 36px; padding: 0 13px; border: 1px solid transparent; background: transparent; border-radius: 10px; color: #696f7c;
+      font-size: 13px; font-weight: 610; display: inline-flex; align-items: center; gap: 7px; cursor: pointer;
+    }
+    .filter-tab em { font-style: normal; color: #a0a5b0; font-size: 11px; }
+    .filter-tab.active { color: #4f50d5; border-color: #dddefb; background: #f0f0ff; }
+    .filter-tab.active em { color: #6e6fe2; }
+    .sort-copy { color: #9aa0ab; font-size: 12px; }
+    .card-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 17px; }
+    .bookmark-card {
+      min-width: 0; height: 168px; padding: 18px; border: 1px solid #e6e8ef; border-radius: 16px; background: #fff; position: relative;
+      box-shadow: 0 4px 14px rgba(28,32,56,.035); transition: .18s ease; cursor: pointer;
+    }
+    .bookmark-card:hover { border-color: #c9caf9; transform: translateY(-2px); box-shadow: var(--shadow-sm); }
+    .card-top { display: flex; align-items: flex-start; justify-content: space-between; }
+    .more-btn { width: 30px; height: 30px; display: grid; place-items: center; color: #a2a7b2; border: 0; border-radius: 9px; background: transparent; }
+    .more-btn:hover { color: #636978; background: #f3f4f7; }
+    .card-copy { margin-top: 14px; min-width: 0; }
+    .card-copy strong { display: block; font-size: 15px; line-height: 20px; letter-spacing: -.01em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .card-copy span { display: block; margin-top: 4px; color: #8a909c; font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .card-bottom { position: absolute; left: 18px; right: 16px; bottom: 16px; display: flex; align-items: center; justify-content: space-between; }
+    .open-hint { display: inline-flex; align-items: center; gap: 4px; color: #9298a3; font-size: 11px; }
+    .bookmark-card:hover .open-hint { color: var(--brand); }
+    .a-footer-note { margin-top: 21px; color: #858b97; font-size: 12px; text-align: center; }
+
+    /* B · launchpad */
+    .screen-b {
+      position: relative;
+      background:
+        radial-gradient(circle at 11% 2%, rgba(178, 192, 255, .34), transparent 31%),
+        radial-gradient(circle at 90% 8%, rgba(227, 195, 255, .30), transparent 28%),
+        linear-gradient(180deg, #fbfbff 0%, #f5f6fc 100%);
+    }
+    .screen-b::before { content: ""; position: absolute; inset: 0; pointer-events: none; opacity: .35; background-image: radial-gradient(#c9ccdc .7px, transparent .7px); background-size: 24px 24px; mask-image: linear-gradient(to bottom, #000, transparent 65%); }
+    .b-header { width: 1200px; height: 82px; margin: 0 auto; display: flex; align-items: center; justify-content: space-between; position: relative; z-index: 1; }
+    .b-header-action { display: flex; align-items: center; gap: 12px; }
+    .manage-btn { height: 40px; padding: 0 13px; display: inline-flex; align-items: center; gap: 7px; border: 1px solid rgba(216,218,230,.86); background: rgba(255,255,255,.78); border-radius: 12px; color: #646b78; font-size: 12px; font-weight: 630; }
+    .b-main { width: 1160px; margin: 0 auto; position: relative; z-index: 1; }
+    .b-hero { text-align: center; padding-top: 51px; }
+    .b-kicker { display: inline-flex; align-items: center; gap: 7px; color: #6667df; font-size: 12px; font-weight: 680; background: rgba(238,239,255,.86); border: 1px solid #dddffd; border-radius: 999px; height: 28px; padding: 0 11px; }
+    .b-kicker::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: #7475ef; box-shadow: 0 0 0 4px rgba(116,117,239,.10); }
+    .b-hero h1 { margin: 20px 0 8px; font-size: 40px; line-height: 49px; letter-spacing: -.045em; }
+    .b-hero p { margin: 0; color: #7c8290; font-size: 14px; }
+    .b-search {
+      width: 720px; height: 64px; margin: 29px auto 0; display: flex; align-items: center; gap: 14px; padding: 0 15px 0 21px;
+      border-radius: 20px; border: 1px solid rgba(218,220,232,.9); background: rgba(255,255,255,.9); box-shadow: 0 18px 44px rgba(48,52,90,.10), inset 0 1px 0 #fff;
+    }
+    .b-search .icon { color: #7379dd; }
+    .b-search input { flex: 1; border: 0; outline: 0; background: transparent; color: var(--ink); font-size: 15px; }
+    .b-search input::placeholder { color: #9da2ad; }
+    .b-search .kbd { height: 28px; min-width: 45px; background: #f8f8fc; }
+    .launch-filters { display: flex; justify-content: center; margin: 24px 0 31px; }
+    .launch-pills { display: inline-flex; padding: 4px; border: 1px solid rgba(221,223,232,.88); border-radius: 999px; background: rgba(255,255,255,.72); }
+    .launch-pills button { height: 32px; padding: 0 15px; border: 0; border-radius: 999px; background: transparent; color: #7c8290; font-size: 12px; font-weight: 630; cursor: pointer; }
+    .launch-pills button.active { color: #fff; background: #6061e8; box-shadow: 0 5px 12px rgba(79,80,211,.22); }
+    .launch-grid { display: grid; grid-template-columns: repeat(6, 1fr); gap: 17px; }
+    .launch-tile {
+      height: 148px; position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; border: 1px solid rgba(229,230,238,.84);
+      border-radius: 20px; background: rgba(255,255,255,.76); box-shadow: 0 8px 24px rgba(39,43,78,.045), inset 0 1px 0 rgba(255,255,255,.95); cursor: pointer; transition: .18s ease;
+    }
+    .launch-tile:hover { transform: translateY(-3px); background: #fff; border-color: #d5d6f3; box-shadow: 0 17px 36px rgba(39,43,78,.10); }
+    .launch-tile strong { margin-top: 12px; font-size: 13px; line-height: 18px; }
+    .launch-tile small { margin-top: 2px; max-width: 142px; color: #858b97; font-size: 10px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .env-dot { position: absolute; top: 14px; right: 15px; width: 8px; height: 8px; border-radius: 50%; box-shadow: 0 0 0 4px rgba(0,0,0,.035); }
+    .env-dot.prod { background: #26a878; }
+    .env-dot.test { background: #ef9b35; }
+    .env-dot.dev { background: #8068e8; }
+    .env-mini { position: absolute; top: 12px; right: 12px; height: 21px; padding: 0 7px; display: inline-flex; align-items: center; gap: 5px; border-radius: 999px; font-size: 9px; line-height: 21px; font-weight: 700; }
+    .env-mini::before { content: ""; width: 5px; height: 5px; border-radius: 50%; background: currentColor; }
+    .env-mini.prod { color: var(--prod); background: var(--prod-soft); }
+    .env-mini.test { color: var(--test); background: var(--test-soft); }
+    .env-mini.dev { color: var(--dev); background: var(--dev-soft); }
+    .b-bottom { display: flex; justify-content: center; align-items: center; gap: 8px; margin-top: 24px; color: #858b97; font-size: 11px; }
+    .b-bottom .dot { width: 4px; height: 4px; border-radius: 50%; background: #c3c6ce; }
+
+    /* Shared modal */
+    .modal-overlay {
+      position: fixed; inset: 0; z-index: 50; display: none; align-items: center; justify-content: center; padding: 40px;
+      background: rgba(19, 22, 34, .52); backdrop-filter: blur(6px);
+    }
+    .modal-overlay.open { display: flex; }
+    .modal-card {
+      width: 560px; border: 1px solid rgba(255,255,255,.7); border-radius: 22px; background: #fff; box-shadow: var(--shadow-lg); overflow: hidden;
+    }
+    .modal-head { display: flex; align-items: flex-start; justify-content: space-between; padding: 24px 26px 20px; border-bottom: 1px solid #eef0f4; }
+    .modal-head h2 { margin: 0; font-size: 20px; line-height: 27px; letter-spacing: -.025em; }
+    .modal-head p { margin: 4px 0 0; color: #838995; font-size: 12px; }
+    .close-btn { width: 34px; height: 34px; display: grid; place-items: center; color: #686f7c; background: #f5f6f8; border: 1px solid #e3e5ea; border-radius: 10px; cursor: pointer; }
+    .modal-body { padding: 22px 26px 24px; }
+    .field { margin-bottom: 18px; }
+    .field-row { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+    .field label { display: block; margin-bottom: 8px; color: #4f5561; font-size: 12px; font-weight: 650; }
+    .field label em { color: #b4b8c1; font-style: normal; font-weight: 500; }
+    .input-wrap { height: 44px; display: flex; align-items: center; gap: 9px; padding: 0 12px; border: 1px solid #dfe2e8; border-radius: 11px; background: #fff; }
+    .input-wrap.focus { border-color: #8a8bf2; box-shadow: 0 0 0 3px rgba(96,97,232,.11); }
+    .input-wrap .icon { color: #8e94a0; }
+    .input-wrap input { flex: 1; min-width: 0; border: 0; outline: 0; color: #353a45; background: transparent; font-size: 13px; }
+    .fetch-status { display: flex; align-items: center; gap: 6px; margin-top: 7px; color: #2b906c; font-size: 10px; }
+    .fetch-status::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: #2fa878; }
+    .environment-select { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+    .env-choice { height: 42px; display: flex; align-items: center; justify-content: center; gap: 7px; border: 1px solid #e0e2e8; border-radius: 11px; background: #fff; color: #707682; font-size: 12px; font-weight: 620; cursor: pointer; }
+    .env-choice::before { content: ""; width: 7px; height: 7px; border-radius: 50%; }
+    .env-choice.prod::before { background: #23a071; }
+    .env-choice.test::before { background: #e8952f; }
+    .env-choice.dev::before { background: #7b63e2; }
+    .env-choice.selected { color: #197657; border-color: #8fd5bc; background: #effaf6; box-shadow: 0 0 0 2px rgba(30,151,106,.06); }
+    .icon-upload { height: 84px; display: flex; align-items: center; gap: 14px; padding: 14px; border: 1px dashed #d9dce5; border-radius: 13px; background: #fafbfc; }
+    .icon-upload-copy { flex: 1; }
+    .icon-upload-copy strong { display: block; font-size: 12px; line-height: 17px; }
+    .icon-upload-copy span { display: block; margin-top: 2px; color: #9ba0ab; font-size: 10px; }
+    .mini-btn { height: 32px; padding: 0 11px; border: 1px solid #dfe2e8; border-radius: 9px; background: #fff; color: #616774; font-size: 11px; font-weight: 620; }
+    .modal-actions { display: flex; justify-content: flex-end; gap: 10px; padding-top: 3px; }
+    .secondary-btn { height: 42px; padding: 0 17px; border: 1px solid #dee1e7; border-radius: 11px; background: #fff; color: #59606c; font-size: 13px; font-weight: 640; cursor: pointer; }
+    .modal-actions .primary-btn { height: 42px; }
+
+    .modal-demo {
+      background: linear-gradient(140deg, #e9eaff, #f7f7fb 48%, #e9f3f4);
+      position: relative;
+    }
+    .modal-demo .screen-a { display: block; filter: saturate(.8); }
+
+    .empty-state { grid-column: 1 / -1; height: 260px; display: none; align-items: center; justify-content: center; flex-direction: column; color: #8c929e; }
+    .empty-state strong { color: #555b67; font-size: 14px; }
+    .empty-state span { margin-top: 4px; font-size: 12px; }
+
+    @media (max-width: 1250px) {
+      .a-header-inner, .a-main { width: calc(100vw - 64px); }
+      .b-header, .b-main { width: calc(100vw - 64px); }
+    }
+  </style>
+</head>
+<body>
+  <svg class="hidden-sprite" aria-hidden="true">
+    <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"></circle><path d="m16 16 4 4"></path></symbol>
+    <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"></path></symbol>
+    <symbol id="i-grid" viewBox="0 0 24 24"><rect x="4" y="4" width="6" height="6" rx="1"></rect><rect x="14" y="4" width="6" height="6" rx="1"></rect><rect x="4" y="14" width="6" height="6" rx="1"></rect><rect x="14" y="14" width="6" height="6" rx="1"></rect></symbol>
+    <symbol id="i-list" viewBox="0 0 24 24"><path d="M9 6h11M9 12h11M9 18h11"></path><circle cx="4.5" cy="6" r="1"></circle><circle cx="4.5" cy="12" r="1"></circle><circle cx="4.5" cy="18" r="1"></circle></symbol>
+    <symbol id="i-more" viewBox="0 0 24 24"><circle cx="5" cy="12" r="1"></circle><circle cx="12" cy="12" r="1"></circle><circle cx="19" cy="12" r="1"></circle></symbol>
+    <symbol id="i-arrow" viewBox="0 0 24 24"><path d="M7 17 17 7M9 7h8v8"></path></symbol>
+    <symbol id="i-globe" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"></circle><path d="M4 12h16M12 4c2.2 2.2 3.2 4.9 3.2 8S14.2 17.8 12 20c-2.2-2.2-3.2-4.9-3.2-8S9.8 6.2 12 4Z"></path></symbol>
+    <symbol id="i-close" viewBox="0 0 24 24"><path d="m7 7 10 10M17 7 7 17"></path></symbol>
+    <symbol id="i-spark" viewBox="0 0 24 24"><path d="m12 3 1.4 4.6L18 9l-4.6 1.4L12 15l-1.4-4.6L6 9l4.6-1.4L12 3Z"></path><path d="m18.5 14 .8 2.2 2.2.8-2.2.8-.8 2.2-.8-2.2-2.2-.8 2.2-.8.8-2.2Z"></path></symbol>
+    <symbol id="i-upload" viewBox="0 0 24 24"><path d="M12 16V5M8 9l4-4 4 4"></path><path d="M5 14v5h14v-5"></path></symbol>
+    <symbol id="i-settings" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"></circle><path d="M19 12a7 7 0 0 0-.1-1l2-1.5-2-3.4-2.4 1a8 8 0 0 0-1.7-1L14.5 3h-5l-.4 3.1a8 8 0 0 0-1.7 1l-2.4-1-2 3.4L5.1 11a7 7 0 0 0 0 2L3 14.5l2 3.4 2.4-1a8 8 0 0 0 1.7 1l.4 3.1h5l.4-3.1a8 8 0 0 0 1.7-1l2.4 1 2-3.4-2.1-1.5a7 7 0 0 0 .1-1Z"></path></symbol>
+  </svg>
+
+  <main id="view-a" class="screen screen-a" data-screen="a">
+    <header class="a-header">
+      <div class="a-header-inner">
+        <div class="brand"><div class="brand-mark"></div><div class="brand-copy"><strong>后台导航</strong><span>Admin Dock</span></div></div>
+        <label class="search-box"><svg class="icon"><use href="#i-search"></use></svg><input data-search placeholder="搜索后台名称或域名…" /><span class="kbd">⌘ K</span></label>
+        <button class="primary-btn" data-open-modal><svg class="icon"><use href="#i-plus"></use></svg>添加后台</button>
+      </div>
+    </header>
+    <section class="a-main">
+      <div class="a-title-row">
+        <div class="a-title"><h1>我的后台</h1><p>已收录 12 个后台，按环境快速筛选。</p></div>
+      </div>
+      <div class="filter-bar">
+        <div class="filter-tabs" data-filters>
+          <button class="filter-tab active" data-env="all">全部 <em>12</em></button>
+          <button class="filter-tab" data-env="prod">生产 <em>7</em></button>
+          <button class="filter-tab" data-env="test">测试 <em>3</em></button>
+          <button class="filter-tab" data-env="dev">开发 <em>2</em></button>
+        </div>
+        <div style="display:flex;align-items:center;gap:10px"><div class="sort-copy">按名称排序</div><div class="view-switch" aria-label="视图切换"><button class="active"><svg class="icon sm"><use href="#i-grid"></use></svg></button><button><svg class="icon sm"><use href="#i-list"></use></svg></button></div></div>
+      </div>
+      <div class="card-grid" data-grid="cards">
+        <article class="bookmark-card" data-name="GitLab 代码仓库 gitlab.company.com" data-env="prod"><div class="card-top"><div class="app-icon card-size gitlab">G</div><button class="more-btn"><svg class="icon"><use href="#i-more"></use></svg></button></div><div class="card-copy"><strong>GitLab 代码仓库</strong><span>gitlab.company.com</span></div><div class="card-bottom"><span class="env prod">Prod</span><span class="open-hint">打开 <svg class="icon sm"><use href="#i-arrow"></use></svg></span></div></article>
+        <article class="bookmark-card" data-name="Grafana 监控 grafana.company.com" data-env="prod"><div class="card-top"><div class="app-icon card-size grafana">G</div><button class="more-btn"><svg class="icon"><use href="#i-more"></use></svg></button></div><div class="card-copy"><strong>Grafana 监控</strong><span>grafana.company.com</span></div><div class="card-bottom"><span class="env prod">Prod</span><span class="open-hint">打开 <svg class="icon sm"><use href="#i-arrow"></use></svg></span></div></article>
+        <article class="bookmark-card" data-name="Jenkins 构建 jenkins.company.com" data-env="prod"><div class="card-top"><div class="app-icon card-size jenkins">J</div><button class="more-btn"><svg class="icon"><use href="#i-more"></use></svg></button></div><div class="card-copy"><strong>Jenkins 构建</strong><span>jenkins.company.com</span></div><div class="card-bottom"><span class="env prod">Prod</span><span class="open-hint">打开 <svg class="icon sm"><use href="#i-arrow"></use></svg></span></div></article>
+        <article class="bookmark-card" data-name="Sentry 错误追踪 sentry.company.com" data-env="prod"><div class="card-top"><div class="app-icon card-size sentry">S</div><button class="more-btn"><svg class="icon"><use href="#i-more"></use></svg></button></div><div class="card-copy"><strong>Sentry 错误追踪</strong><span>sentry.company.com</span></div><div class="card-bottom"><span class="env prod">Prod</span><span class="open-hint">打开 <svg class="icon sm"><use href="#i-arrow"></use></svg></span></div></article>
+        <article class="bookmark-card" data-name="Apollo 配置中心 apollo.company.com" data-env="test"><div class="card-top"><div class="app-icon card-size apollo">A</div><button class="more-btn"><svg class="icon"><use href="#i-more"></use></svg></button></div><div class="card-copy"><strong>Apollo 配置中心</strong><span>apollo-test.company.com</span></div><div class="card-bottom"><span class="env test">Test</span><span class="open-hint">打开 <svg class="icon sm"><use href="#i-arrow"></use></svg></span></div></article>
+        <article class="bookmark-card" data-name="Superset 数据分析 superset.company.com" data-env="test"><div class="card-top"><div class="app-icon card-size superset">S</div><button class="more-btn"><svg class="icon"><use href="#i-more"></use></svg></button></div><div class="card-copy"><strong>Superset 数据分析</strong><span>superset-test.company.com</span></div><div class="card-bottom"><span class="env test">Test</span><span class="open-hint">打开 <svg class="icon sm"><use href="#i-arrow"></use></svg></span></div></article>
+        <article class="bookmark-card" data-name="Kibana 日志检索 kibana.company.com" data-env="prod"><div class="card-top"><div class="app-icon card-size kibana">K</div><button class="more-btn"><svg class="icon"><use href="#i-more"></use></svg></button></div><div class="card-copy"><strong>Kibana 日志检索</strong><span>kibana.company.com</span></div><div class="card-bottom"><span class="env prod">Prod</span><span class="open-hint">打开 <svg class="icon sm"><use href="#i-arrow"></use></svg></span></div></article>
+        <article class="bookmark-card" data-name="Argo CD 发布 argocd.company.com" data-env="prod"><div class="card-top"><div class="app-icon card-size argo">A</div><button class="more-btn"><svg class="icon"><use href="#i-more"></use></svg></button></div><div class="card-copy"><strong>Argo CD 发布</strong><span>argocd.company.com</span></div><div class="card-bottom"><span class="env prod">Prod</span><span class="open-hint">打开 <svg class="icon sm"><use href="#i-arrow"></use></svg></span></div></article>
+        <article class="bookmark-card" data-name="Nexus 制品库 nexus.company.com" data-env="prod"><div class="card-top"><div class="app-icon card-size nexus">N</div><button class="more-btn"><svg class="icon"><use href="#i-more"></use></svg></button></div><div class="card-copy"><strong>Nexus 制品库</strong><span>nexus.company.com</span></div><div class="card-bottom"><span class="env prod">Prod</span><span class="open-hint">打开 <svg class="icon sm"><use href="#i-arrow"></use></svg></span></div></article>
+        <article class="bookmark-card" data-name="Harbor 镜像仓库 harbor.company.com" data-env="test"><div class="card-top"><div class="app-icon card-size harbor">H</div><button class="more-btn"><svg class="icon"><use href="#i-more"></use></svg></button></div><div class="card-copy"><strong>Harbor 镜像仓库</strong><span>harbor-test.company.com</span></div><div class="card-bottom"><span class="env test">Test</span><span class="open-hint">打开 <svg class="icon sm"><use href="#i-arrow"></use></svg></span></div></article>
+        <article class="bookmark-card" data-name="Prometheus 指标 prometheus.company.com" data-env="dev"><div class="card-top"><div class="app-icon card-size prometheus">P</div><button class="more-btn"><svg class="icon"><use href="#i-more"></use></svg></button></div><div class="card-copy"><strong>Prometheus 指标</strong><span>prometheus-dev.company.com</span></div><div class="card-bottom"><span class="env dev">Dev</span><span class="open-hint">打开 <svg class="icon sm"><use href="#i-arrow"></use></svg></span></div></article>
+        <article class="bookmark-card" data-name="Airflow 任务调度 airflow.company.com" data-env="dev"><div class="card-top"><div class="app-icon card-size airflow">A</div><button class="more-btn"><svg class="icon"><use href="#i-more"></use></svg></button></div><div class="card-copy"><strong>Airflow 任务调度</strong><span>airflow-dev.company.com</span></div><div class="card-bottom"><span class="env dev">Dev</span><span class="open-hint">打开 <svg class="icon sm"><use href="#i-arrow"></use></svg></span></div></article>
+        <div class="empty-state"><strong>没有找到匹配的后台</strong><span>换个关键词或环境试试</span></div>
+      </div>
+      <div class="a-footer-note">提示：输入名称、域名或环境即可快速定位</div>
+    </section>
+  </main>
+
+  <main id="view-b" class="screen screen-b" data-screen="b">
+    <header class="b-header">
+      <div class="brand"><div class="brand-mark"></div><div class="brand-copy"><strong>后台导航</strong><span>Admin Dock</span></div></div>
+      <div class="b-header-action"><button class="manage-btn"><svg class="icon sm"><use href="#i-settings"></use></svg>管理</button><button class="primary-btn" data-open-modal><svg class="icon"><use href="#i-plus"></use></svg>添加后台</button></div>
+    </header>
+    <section class="b-main">
+      <div class="b-hero">
+        <span class="b-kicker">12 个常用站点</span>
+        <h1>今天要打开哪个后台？</h1>
+        <p>输入名称或域名，马上到达你要去的地方。</p>
+        <label class="b-search"><svg class="icon lg"><use href="#i-search"></use></svg><input data-search placeholder="搜索 GitLab、Grafana、Sentry…" /><span class="kbd">⌘ K</span></label>
+      </div>
+      <div class="launch-filters"><div class="launch-pills" data-filters><button class="active" data-env="all">全部 12</button><button data-env="prod">生产 7</button><button data-env="test">测试 3</button><button data-env="dev">开发 2</button></div></div>
+      <div class="launch-grid" data-grid="tiles">
+        <article class="launch-tile" data-name="GitLab 代码仓库 gitlab.company.com" data-env="prod"><span class="env-mini prod">Prod</span><div class="app-icon launch-size gitlab">G</div><strong>GitLab</strong><small title="gitlab.company.com">gitlab.company.com</small></article>
+        <article class="launch-tile" data-name="Grafana 监控 grafana.company.com" data-env="prod"><span class="env-mini prod">Prod</span><div class="app-icon launch-size grafana">G</div><strong>Grafana</strong><small title="grafana.company.com">grafana.company.com</small></article>
+        <article class="launch-tile" data-name="Jenkins 构建 jenkins.company.com" data-env="prod"><span class="env-mini prod">Prod</span><div class="app-icon launch-size jenkins">J</div><strong>Jenkins</strong><small title="jenkins.company.com">jenkins.company.com</small></article>
+        <article class="launch-tile" data-name="Sentry 错误追踪 sentry.company.com" data-env="prod"><span class="env-mini prod">Prod</span><div class="app-icon launch-size sentry">S</div><strong>Sentry</strong><small title="sentry.company.com">sentry.company.com</small></article>
+        <article class="launch-tile" data-name="Apollo 配置中心 apollo.company.com" data-env="test"><span class="env-mini test">Test</span><div class="app-icon launch-size apollo">A</div><strong>Apollo</strong><small title="apollo-test.company.com">apollo-test.company.com</small></article>
+        <article class="launch-tile" data-name="Superset 数据分析 superset.company.com" data-env="test"><span class="env-mini test">Test</span><div class="app-icon launch-size superset">S</div><strong>Superset</strong><small title="superset-test.company.com">superset-test.company.com</small></article>
+        <article class="launch-tile" data-name="Kibana 日志检索 kibana.company.com" data-env="prod"><span class="env-mini prod">Prod</span><div class="app-icon launch-size kibana">K</div><strong>Kibana</strong><small title="kibana.company.com">kibana.company.com</small></article>
+        <article class="launch-tile" data-name="Argo CD 发布 argocd.company.com" data-env="prod"><span class="env-mini prod">Prod</span><div class="app-icon launch-size argo">A</div><strong>Argo CD</strong><small title="argocd.company.com">argocd.company.com</small></article>
+        <article class="launch-tile" data-name="Nexus 制品库 nexus.company.com" data-env="prod"><span class="env-mini prod">Prod</span><div class="app-icon launch-size nexus">N</div><strong>Nexus</strong><small title="nexus.company.com">nexus.company.com</small></article>
+        <article class="launch-tile" data-name="Harbor 镜像仓库 harbor.company.com" data-env="test"><span class="env-mini test">Test</span><div class="app-icon launch-size harbor">H</div><strong>Harbor</strong><small title="harbor-test.company.com">harbor-test.company.com</small></article>
+        <article class="launch-tile" data-name="Prometheus 指标 prometheus.company.com" data-env="dev"><span class="env-mini dev">Dev</span><div class="app-icon launch-size prometheus">P</div><strong>Prometheus</strong><small title="prometheus-dev.company.com">prometheus-dev.company.com</small></article>
+        <article class="launch-tile" data-name="Airflow 任务调度 airflow.company.com" data-env="dev"><span class="env-mini dev">Dev</span><div class="app-icon launch-size airflow">A</div><strong>Airflow</strong><small title="airflow-dev.company.com">airflow-dev.company.com</small></article>
+        <div class="empty-state"><strong>没有找到匹配的后台</strong><span>换个关键词或环境试试</span></div>
+      </div>
+      <div class="b-bottom"><span>绿色 · 生产</span><span class="dot"></span><span>橙色 · 测试</span><span class="dot"></span><span>紫色 · 开发</span></div>
+    </section>
+  </main>
+
+  <aside class="modal-overlay" id="add-modal" aria-hidden="true">
+    <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="modal-title">
+      <div class="modal-head"><div><h2 id="modal-title">添加后台</h2><p>保存后会显示在你的后台导航首页。</p></div><button class="close-btn" data-close-modal><svg class="icon"><use href="#i-close"></use></svg></button></div>
+      <div class="modal-body">
+        <div class="field"><label>网址</label><div class="input-wrap focus"><svg class="icon"><use href="#i-globe"></use></svg><input value="https://grafana.company.com" /></div><div class="fetch-status">已从网站获取图标</div></div>
+        <div class="field"><label>标题 <em>（可修改自动识别结果）</em></label><div class="input-wrap"><input value="Grafana 监控" /></div></div>
+        <div class="field"><label>环境 <em>（默认生产环境）</em></label><div class="environment-select"><button class="env-choice prod selected">生产环境</button><button class="env-choice test">测试环境</button><button class="env-choice dev">开发环境</button></div></div>
+        <div class="field"><label>图标</label><div class="icon-upload"><div class="app-icon modal-size grafana">G</div><div class="icon-upload-copy"><strong>已使用网站图标</strong><span>推荐 1:1 图片，PNG / JPG / SVG，最大 2 MB</span></div><button class="mini-btn"><svg class="icon sm" style="display:inline-block;vertical-align:-3px;margin-right:4px"><use href="#i-upload"></use></svg>自定义上传</button></div></div>
+        <div class="modal-actions"><button class="secondary-btn" data-close-modal>取消</button><button class="primary-btn"><svg class="icon"><use href="#i-plus"></use></svg>添加后台</button></div>
+      </div>
+    </div>
+  </aside>
+
+  <script>
+    const params = new URLSearchParams(location.search);
+    const view = params.get('view') || 'a';
+    const activeScreen = document.querySelector(`[data-screen="${view}"]`) || document.querySelector('[data-screen="a"]');
+    activeScreen.classList.add('active');
+
+    const modal = document.getElementById('add-modal');
+    function openModal() { modal.classList.add('open'); modal.setAttribute('aria-hidden', 'false'); }
+    function closeModal() { modal.classList.remove('open'); modal.setAttribute('aria-hidden', 'true'); }
+    document.querySelectorAll('[data-open-modal]').forEach(button => button.addEventListener('click', openModal));
+    document.querySelectorAll('[data-close-modal]').forEach(button => button.addEventListener('click', closeModal));
+    modal.addEventListener('click', event => { if (event.target === modal) closeModal(); });
+    if (params.get('modal') === '1') openModal();
+
+    let environment = 'all';
+    const searchInput = activeScreen.querySelector('[data-search]');
+    const items = [...activeScreen.querySelectorAll('[data-name]')];
+    const empty = activeScreen.querySelector('.empty-state');
+    function applyFilters() {
+      const query = (searchInput?.value || '').trim().toLowerCase();
+      let visible = 0;
+      items.forEach(item => {
+        const matchesQuery = !query || item.dataset.name.toLowerCase().includes(query);
+        const matchesEnv = environment === 'all' || item.dataset.env === environment;
+        const show = matchesQuery && matchesEnv;
+        item.style.display = show ? '' : 'none';
+        if (show) visible += 1;
+      });
+      if (empty) empty.style.display = visible ? 'none' : 'flex';
+    }
+    searchInput?.addEventListener('input', applyFilters);
+    activeScreen.querySelectorAll('[data-filters] [data-env]').forEach(button => {
+      button.addEventListener('click', () => {
+        activeScreen.querySelectorAll('[data-filters] [data-env]').forEach(item => item.classList.remove('active'));
+        button.classList.add('active');
+        environment = button.dataset.env;
+        applyFilters();
+      });
+    });
+    document.addEventListener('keydown', event => {
+      if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'k') { event.preventDefault(); searchInput?.focus(); }
+      if (event.key === 'Escape') closeModal();
+    });
+  </script>
+</body>
+</html>

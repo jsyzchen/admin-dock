@@ -1,0 +1,9 @@
+node_modules/
+client/dist/
+data/
+.DS_Store
+*.log
+coverage/
+.playwright-cli/
+.idea
+

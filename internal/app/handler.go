@@ -167,10 +167,20 @@ func (h *handler) preview(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, err.Error())
 		return
 	}
+	title := SuggestedTitle(normalized)
+	iconURL := FaviconURL(normalized)
+	if metadata, fetchErr := FetchSiteMetadata(r.Context(), normalized); fetchErr == nil {
+		if metadata.Title != "" {
+			title = metadata.Title
+		}
+		if metadata.IconURL != "" {
+			iconURL = metadata.IconURL
+		}
+	}
 	writeJSON(w, http.StatusOK, map[string]string{
 		"url":     normalized,
-		"title":   SuggestedTitle(normalized),
-		"iconUrl": FaviconURL(normalized),
+		"title":   title,
+		"iconUrl": iconURL,
 	})
 }
 

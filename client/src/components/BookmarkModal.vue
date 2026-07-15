@@ -39,9 +39,9 @@ const existingIconURL = computed(() => props.bookmark?.hasCustomIcon && !clearCu
 const iconPreview = computed(() => customIconDataUrl.value || existingIconURL.value || form.iconUrl)
 const hasCustomIcon = computed(() => Boolean(iconData.value || existingIconURL.value))
 const previewMessage = computed(() => ({
-  idle: form.url ? '输入完整网址后会自动识别' : '将从网址自动获取站点图标',
-  loading: '正在识别网址…',
-  success: '已识别网址，将优先使用站点图标',
+  idle: form.url ? '输入完整网址后会自动读取' : '将自动获取网页标题和站点图标',
+  loading: '正在读取网页标题和站点图标…',
+  success: '已读取网页标题和站点图标',
   error: '暂时无法识别，可继续手动填写',
 }[previewState.value]))
 

@@ -119,6 +119,73 @@ func TestValidationAndConflicts(t *testing.T) {
 	response.Body.Close()
 }
 
+func TestBookmarkPreviewUsesHTMLMetadata(t *testing.T) {
+	target := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "text/html")
+		fmt.Fprint(w, `<html><head><title>Operations Console</title><link rel="icon" href="/assets/ops.svg"></head></html>`)
+	}))
+	defer target.Close()
+
+	store, err := OpenStore(":memory:")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer store.Close()
+	appServer := httptest.NewServer(NewHandler(store, ""))
+	defer appServer.Close()
+
+	response := request(t, appServer.Client(), http.MethodPost, appServer.URL+"/api/bookmarks/preview", map[string]string{"url": target.URL})
+	if response.StatusCode != http.StatusOK {
+		t.Fatalf("preview status = %d: %s", response.StatusCode, readBody(t, response))
+	}
+	var preview struct {
+		URL     string `json:"url"`
+		Title   string `json:"title"`
+		IconURL string `json:"iconUrl"`
+	}
+	decodeResponse(t, response, &preview)
+	if preview.URL != target.URL {
+		t.Fatalf("URL = %q", preview.URL)
+	}
+	if preview.Title != "Operations Console" {
+		t.Fatalf("title = %q", preview.Title)
+	}
+	if preview.IconURL != target.URL+"/assets/ops.svg" {
+		t.Fatalf("icon URL = %q", preview.IconURL)
+	}
+}
+
+func TestBookmarkPreviewFallsBackWhenFetchFails(t *testing.T) {
+	target := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		http.Error(w, "unavailable", http.StatusServiceUnavailable)
+	}))
+	defer target.Close()
+
+	store, err := OpenStore(":memory:")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer store.Close()
+	appServer := httptest.NewServer(NewHandler(store, ""))
+	defer appServer.Close()
+
+	response := request(t, appServer.Client(), http.MethodPost, appServer.URL+"/api/bookmarks/preview", map[string]string{"url": target.URL})
+	if response.StatusCode != http.StatusOK {
+		t.Fatalf("preview status = %d: %s", response.StatusCode, readBody(t, response))
+	}
+	var preview struct {
+		Title   string `json:"title"`
+		IconURL string `json:"iconUrl"`
+	}
+	decodeResponse(t, response, &preview)
+	if preview.Title != "127" {
+		t.Fatalf("fallback title = %q", preview.Title)
+	}
+	if preview.IconURL != target.URL+"/favicon.ico" {
+		t.Fatalf("fallback icon URL = %q", preview.IconURL)
+	}
+}
+
 func request(t *testing.T, client *http.Client, method, target string, body any) *http.Response {
 	t.Helper()
 	var reader io.Reader

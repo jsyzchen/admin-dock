@@ -12,6 +12,10 @@
 - 支持上传 PNG、JPG、WebP、GIF、SVG 自定义图标，最大 2 MB。
 - Go API + SQLite 持久化，单容器部署，不依赖外部数据库。
 
+## 效果图
+<img width="1339" height="845" alt="ScreenShot_2026-07-16_115022_101" src="https://github.com/user-attachments/assets/9bcb7609-ddbb-4642-b5a1-88bcea222ce5" />
+
+
 ## Docker Compose 一键部署
 
 ```bash

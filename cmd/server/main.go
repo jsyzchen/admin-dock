@@ -14,9 +14,18 @@ import (
 )
 
 func main() {
+	if err := loadDotEnv(".env"); err != nil {
+		log.Printf("warning: load .env: %v", err)
+	}
+
 	port := envOr("PORT", "3000")
 	dataDir := envOr("DATA_DIR", "./data")
 	staticDir := envOr("STATIC_DIR", "./client/dist")
+
+	authCfg, err := app.AuthConfigFromEnv()
+	if err != nil {
+		log.Fatalf("load auth config: %v", err)
+	}
 
 	if err := os.MkdirAll(dataDir, 0o755); err != nil {
 		log.Fatalf("create data directory: %v", err)
@@ -28,9 +37,14 @@ func main() {
 	}
 	defer store.Close()
 
+	auth, err := app.NewAuthManager(authCfg, store)
+	if err != nil {
+		log.Fatalf("init auth: %v", err)
+	}
+
 	server := &http.Server{
 		Addr:              ":" + port,
-		Handler:           app.NewHandler(store, staticDir),
+		Handler:           app.NewHandlerWithAuth(store, staticDir, auth),
 		ReadHeaderTimeout: 5 * time.Second,
 		ReadTimeout:       15 * time.Second,
 		WriteTimeout:      30 * time.Second,
@@ -38,7 +52,11 @@ func main() {
 	}
 
 	go func() {
-		log.Printf("Admin Dock listening on http://0.0.0.0:%s", port)
+		if auth.Enabled() {
+			log.Printf("Admin Dock listening on http://0.0.0.0:%s (auth enabled)", port)
+		} else {
+			log.Printf("Admin Dock listening on http://0.0.0.0:%s (auth disabled)", port)
+		}
 		if err := server.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
 			log.Fatalf("serve: %v", err)
 		}

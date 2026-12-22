@@ -5,8 +5,11 @@
 ## 功能
 
 - Vue 3 Launchpad 首页，适配桌面、平板与手机。
-- 按名称、域名搜索，支持 `⌘/Ctrl + K` 快速聚焦。
+- 按名称、域名、标签、用户名与备注搜索，支持 `⌘/Ctrl + K` 快速聚焦。
 - `prod` / `test` / `dev` 环境筛选与明确的文字、颜色标识。
+- 支持给每个后台添加多个标签（Tag），并在首页按标签单选筛选。
+- 支持可选保存用户名、密码与备注，卡片左上角提供快捷查看与一键复制入口。
+- 支持通过 `.env` 配置可选登录鉴权（默认关闭，免登录直接使用）。
 - 新增、编辑、删除后台；网址会自动补全协议，并从网页 `<title>` 和 `<link rel="icon">` 识别标题与图标。
 - 网站未声明图标时回退到 `/favicon.ico`，图片仍不可用时显示自动生成的字母图标。
 - 支持上传 PNG、JPG、WebP、GIF、SVG 自定义图标，最大 2 MB。
@@ -79,6 +82,9 @@ docker compose config
 ## API
 
 - `GET /api/health`
+- `GET /api/auth/status`
+- `POST /api/auth/login`
+- `POST /api/auth/logout`
 - `GET /api/bookmarks`
 - `POST /api/bookmarks`
 - `PUT /api/bookmarks/:id`
@@ -86,8 +92,19 @@ docker compose config
 - `POST /api/bookmarks/preview`
 - `GET /api/bookmarks/:id/icon`
 
+## 可选登录鉴权
+
+默认不需要登录。如需启用登录保护，在 `.env` 中配置 `AUTH_PASSWORD`（以及可选的 `AUTH_USERNAME`，默认 `admin`）后重启即可：
+
+```bash
+cp .env.example .env
+# 在 .env 中填写 AUTH_PASSWORD=你的密码
+```
+
+本地开发（`npm run dev` / `npm start`）与 `docker compose up -d` 均会自动读取 `.env`。
+
 ## 安全说明
 
-当前版本定位为个人或可信内网工具，没有账号和权限系统。请勿直接暴露到公网；需要公网访问时，应在反向代理层增加认证与 HTTPS。
+默认定位为个人或可信内网工具。若保存了后台密码或暴露在共享网络中，建议开启 `.env` 登录鉴权并在反向代理层启用 HTTPS。
 
 识别站点信息时，Go 服务会请求用户填写的网址，因此支持内网站点。请求仅允许 HTTP/HTTPS，并设置了 5 秒超时、最多 5 次跳转和 1 MB HTML 上限。

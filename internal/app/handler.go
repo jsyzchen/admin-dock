@@ -19,20 +19,113 @@ const maxIconSize = 2 << 20
 type handler struct {
 	store     *Store
 	staticDir string
+	auth      *AuthManager
 }
 
 func NewHandler(store *Store, staticDir string) http.Handler {
-	h := &handler{store: store, staticDir: staticDir}
+	return NewHandlerWithAuth(store, staticDir, nil)
+}
+
+func NewHandlerWithAuth(store *Store, staticDir string, auth *AuthManager) http.Handler {
+	h := &handler{store: store, staticDir: staticDir, auth: auth}
 	mux := http.NewServeMux()
 	mux.HandleFunc("/api/health", h.health)
-	mux.HandleFunc("/api/bookmarks/preview", h.preview)
-	mux.HandleFunc("/api/bookmarks", h.bookmarks)
-	mux.HandleFunc("/api/bookmarks/", h.bookmark)
+	mux.HandleFunc("/api/auth/status", h.authStatus)
+	mux.HandleFunc("/api/auth/login", h.authLogin)
+	mux.HandleFunc("/api/auth/logout", h.authLogout)
+	mux.HandleFunc("/api/bookmarks/preview", h.requireAuth(h.preview))
+	mux.HandleFunc("/api/bookmarks", h.requireAuth(h.bookmarks))
+	mux.HandleFunc("/api/bookmarks/", h.requireAuth(h.bookmark))
 	mux.HandleFunc("/api/", func(w http.ResponseWriter, _ *http.Request) {
 		writeError(w, http.StatusNotFound, "接口不存在")
 	})
 	mux.HandleFunc("/", h.static)
 	return securityHeaders(mux)
+}
+
+func (h *handler) requireAuth(next http.HandlerFunc) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		if h.auth.Enabled() {
+			if _, ok := h.auth.AuthenticateRequest(r); !ok {
+				setNoStore(w)
+				writeError(w, http.StatusUnauthorized, "请先登录")
+				return
+			}
+		}
+		next(w, r)
+	}
+}
+
+func (h *handler) authStatus(w http.ResponseWriter, r *http.Request) {
+	setNoStore(w)
+	if r.Method != http.MethodGet {
+		methodNotAllowed(w, http.MethodGet)
+		return
+	}
+	if !h.auth.Enabled() {
+		writeJSON(w, http.StatusOK, map[string]any{
+			"enabled":       false,
+			"authenticated": true,
+			"username":      "",
+		})
+		return
+	}
+	username, ok := h.auth.AuthenticateRequest(r)
+	writeJSON(w, http.StatusOK, map[string]any{
+		"enabled":       true,
+		"authenticated": ok,
+		"username":      username,
+	})
+}
+
+func (h *handler) authLogin(w http.ResponseWriter, r *http.Request) {
+	setNoStore(w)
+	if r.Method != http.MethodPost {
+		methodNotAllowed(w, http.MethodPost)
+		return
+	}
+	if !h.auth.Enabled() {
+		writeJSON(w, http.StatusOK, map[string]any{
+			"enabled":       false,
+			"authenticated": true,
+			"username":      "",
+		})
+		return
+	}
+	if h.auth.IsRateLimited(r) {
+		writeError(w, http.StatusTooManyRequests, "尝试次数过多，请稍后再试")
+		return
+	}
+	var input struct {
+		Username string `json:"username"`
+		Password string `json:"password"`
+	}
+	if err := decodeJSON(w, r, &input); err != nil {
+		writeError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	if !h.auth.VerifyCredentials(input.Username, input.Password) {
+		h.auth.RecordFailure(r)
+		writeError(w, http.StatusUnauthorized, "用户名或密码错误")
+		return
+	}
+	h.auth.ClearFailures(r)
+	h.auth.IssueSessionCookie(w, r)
+	writeJSON(w, http.StatusOK, map[string]any{
+		"enabled":       true,
+		"authenticated": true,
+		"username":      h.auth.username,
+	})
+}
+
+func (h *handler) authLogout(w http.ResponseWriter, r *http.Request) {
+	setNoStore(w)
+	if r.Method != http.MethodPost {
+		methodNotAllowed(w, http.MethodPost)
+		return
+	}
+	h.auth.ClearSessionCookie(w, r)
+	w.WriteHeader(http.StatusNoContent)
 }
 
 func (h *handler) health(w http.ResponseWriter, r *http.Request) {
@@ -44,6 +137,7 @@ func (h *handler) health(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *handler) bookmarks(w http.ResponseWriter, r *http.Request) {
+	setNoStore(w)
 	switch r.Method {
 	case http.MethodGet:
 		bookmarks, err := h.store.List()
@@ -90,10 +184,12 @@ func (h *handler) bookmark(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if len(parts) != 1 {
+		setNoStore(w)
 		writeError(w, http.StatusNotFound, "接口不存在")
 		return
 	}
 
+	setNoStore(w)
 	switch r.Method {
 	case http.MethodPut:
 		input, icon, err := decodeBookmarkInput(w, r)
@@ -143,7 +239,12 @@ func (h *handler) icon(w http.ResponseWriter, r *http.Request, id int64) {
 		return
 	}
 	w.Header().Set("Content-Type", contentType)
-	w.Header().Set("Cache-Control", "public, max-age=31536000, immutable")
+	if h.auth.Enabled() {
+		w.Header().Set("Cache-Control", "private, no-cache")
+		w.Header().Set("Vary", "Cookie")
+	} else {
+		w.Header().Set("Cache-Control", "public, max-age=31536000, immutable")
+	}
 	w.Header().Set("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'; sandbox")
 	w.Header().Set("ETag", fmt.Sprintf("%q", updatedAt))
 	w.WriteHeader(http.StatusOK)
@@ -151,6 +252,7 @@ func (h *handler) icon(w http.ResponseWriter, r *http.Request, id int64) {
 }
 
 func (h *handler) preview(w http.ResponseWriter, r *http.Request) {
+	setNoStore(w)
 	if r.Method != http.MethodPost {
 		methodNotAllowed(w, http.MethodPost)
 		return
@@ -251,6 +353,10 @@ func decodeJSON(w http.ResponseWriter, r *http.Request, destination any) error {
 	decoder := json.NewDecoder(r.Body)
 	decoder.DisallowUnknownFields()
 	if err := decoder.Decode(destination); err != nil {
+		var maxBytesErr *http.MaxBytesError
+		if errors.As(err, &maxBytesErr) {
+			return errors.New("请求内容过大")
+		}
 		if errors.Is(err, io.EOF) {
 			return errors.New("请求内容不能为空")
 		}
@@ -260,6 +366,10 @@ func decodeJSON(w http.ResponseWriter, r *http.Request, destination any) error {
 		return errors.New("请求内容只能包含一个 JSON 对象")
 	}
 	return nil
+}
+
+func setNoStore(w http.ResponseWriter) {
+	w.Header().Set("Cache-Control", "no-store")
 }
 
 func writeJSON(w http.ResponseWriter, status int, value any) {

@@ -15,24 +15,32 @@ import (
 var ErrNotFound = errors.New("bookmark not found")
 
 type Bookmark struct {
-	ID            int64  `json:"id"`
-	URL           string `json:"url"`
-	Title         string `json:"title"`
-	Environment   string `json:"environment"`
-	IconURL       string `json:"iconUrl"`
-	HasCustomIcon bool   `json:"hasCustomIcon"`
-	CreatedAt     string `json:"createdAt"`
-	UpdatedAt     string `json:"updatedAt"`
+	ID            int64    `json:"id"`
+	URL           string   `json:"url"`
+	Title         string   `json:"title"`
+	Environment   string   `json:"environment"`
+	IconURL       string   `json:"iconUrl"`
+	HasCustomIcon bool     `json:"hasCustomIcon"`
+	Tags          []string `json:"tags"`
+	Username      string   `json:"username"`
+	Password      string   `json:"password"`
+	Notes         string   `json:"notes"`
+	CreatedAt     string   `json:"createdAt"`
+	UpdatedAt     string   `json:"updatedAt"`
 }
 
 type BookmarkInput struct {
-	URL             string `json:"url"`
-	Title           string `json:"title"`
-	Environment     string `json:"environment"`
-	IconURL         string `json:"iconUrl"`
-	IconData        string `json:"iconData"`
-	IconMime        string `json:"iconMime"`
-	ClearCustomIcon bool   `json:"clearCustomIcon"`
+	URL             string   `json:"url"`
+	Title           string   `json:"title"`
+	Environment     string   `json:"environment"`
+	IconURL         string   `json:"iconUrl"`
+	IconData        string   `json:"iconData"`
+	IconMime        string   `json:"iconMime"`
+	ClearCustomIcon bool     `json:"clearCustomIcon"`
+	Tags            []string `json:"tags"`
+	Username        string   `json:"username"`
+	Password        string   `json:"password"`
+	Notes           string   `json:"notes"`
 }
 
 type Store struct {
@@ -57,6 +65,10 @@ func OpenStore(path string) (*Store, error) {
 		return nil, err
 	}
 	db.SetMaxOpenConns(1)
+	if _, err := db.Exec("PRAGMA foreign_keys = ON;"); err != nil {
+		db.Close()
+		return nil, err
+	}
 
 	store := &Store{db: db}
 	if err := store.migrate(); err != nil {
@@ -78,19 +90,103 @@ func (s *Store) migrate() error {
 			icon_url TEXT NOT NULL DEFAULT '',
 			icon_data BLOB,
 			icon_mime TEXT NOT NULL DEFAULT '',
+			username TEXT NOT NULL DEFAULT '',
+			password TEXT NOT NULL DEFAULT '',
+			notes TEXT NOT NULL DEFAULT '',
 			created_at TEXT NOT NULL,
 			updated_at TEXT NOT NULL
 		);
 		CREATE INDEX IF NOT EXISTS idx_bookmarks_environment ON bookmarks(environment);
 		CREATE INDEX IF NOT EXISTS idx_bookmarks_title ON bookmarks(title COLLATE NOCASE);
+		CREATE TABLE IF NOT EXISTS bookmark_tags (
+			bookmark_id INTEGER NOT NULL,
+			tag TEXT NOT NULL,
+			sort_order INTEGER NOT NULL DEFAULT 0,
+			PRIMARY KEY (bookmark_id, tag),
+			FOREIGN KEY (bookmark_id) REFERENCES bookmarks(id) ON DELETE CASCADE
+		);
+		CREATE INDEX IF NOT EXISTS idx_bookmark_tags_tag ON bookmark_tags(tag COLLATE NOCASE);
+		CREATE TABLE IF NOT EXISTS app_meta (
+			key TEXT PRIMARY KEY,
+			value TEXT NOT NULL
+		);
 	`)
-	return err
+	if err != nil {
+		return err
+	}
+	return s.ensureBookmarkColumns()
+}
+
+func (s *Store) ensureBookmarkColumns() error {
+	rows, err := s.db.Query("PRAGMA table_info(bookmarks)")
+	if err != nil {
+		return err
+	}
+	existing := make(map[string]bool)
+	for rows.Next() {
+		var cid int
+		var name, colType string
+		var notNull int
+		var defaultValue sql.NullString
+		var pk int
+		if err := rows.Scan(&cid, &name, &colType, &notNull, &defaultValue, &pk); err != nil {
+			rows.Close()
+			return err
+		}
+		existing[strings.ToLower(name)] = true
+	}
+	if err := rows.Err(); err != nil {
+		rows.Close()
+		return err
+	}
+	rows.Close()
+
+	migrations := []struct {
+		column string
+		ddl    string
+	}{
+		{"username", "ALTER TABLE bookmarks ADD COLUMN username TEXT NOT NULL DEFAULT ''"},
+		{"password", "ALTER TABLE bookmarks ADD COLUMN password TEXT NOT NULL DEFAULT ''"},
+		{"notes", "ALTER TABLE bookmarks ADD COLUMN notes TEXT NOT NULL DEFAULT ''"},
+	}
+	for _, m := range migrations {
+		if existing[m.column] {
+			continue
+		}
+		if _, err := s.db.Exec(m.ddl); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func (s *Store) GetOrCreateMeta(key string, generate func() (string, error)) (string, error) {
+	var value string
+	err := s.db.QueryRow("SELECT value FROM app_meta WHERE key = ?", key).Scan(&value)
+	if err == nil {
+		return value, nil
+	}
+	if !errors.Is(err, sql.ErrNoRows) {
+		return "", err
+	}
+	generated, err := generate()
+	if err != nil {
+		return "", err
+	}
+	if _, err := s.db.Exec("INSERT OR IGNORE INTO app_meta (key, value) VALUES (?, ?)", key, generated); err != nil {
+		return "", err
+	}
+	if err := s.db.QueryRow("SELECT value FROM app_meta WHERE key = ?", key).Scan(&value); err != nil {
+		return "", err
+	}
+	return value, nil
 }
 
 func (s *Store) List() ([]Bookmark, error) {
 	rows, err := s.db.Query(`
 		SELECT id, url, title, environment, icon_url,
 		       CASE WHEN icon_data IS NULL THEN 0 ELSE 1 END,
+		       username, password, notes,
 		       created_at, updated_at
 		FROM bookmarks
 		ORDER BY title COLLATE NOCASE, id
@@ -101,14 +197,51 @@ func (s *Store) List() ([]Bookmark, error) {
 	defer rows.Close()
 
 	bookmarks := make([]Bookmark, 0)
+	indexByID := make(map[int64]int)
 	for rows.Next() {
 		var bookmark Bookmark
-		if err := rows.Scan(&bookmark.ID, &bookmark.URL, &bookmark.Title, &bookmark.Environment, &bookmark.IconURL, &bookmark.HasCustomIcon, &bookmark.CreatedAt, &bookmark.UpdatedAt); err != nil {
+		if err := rows.Scan(
+			&bookmark.ID, &bookmark.URL, &bookmark.Title, &bookmark.Environment,
+			&bookmark.IconURL, &bookmark.HasCustomIcon,
+			&bookmark.Username, &bookmark.Password, &bookmark.Notes,
+			&bookmark.CreatedAt, &bookmark.UpdatedAt,
+		); err != nil {
 			return nil, err
 		}
+		bookmark.Tags = make([]string, 0)
+		indexByID[bookmark.ID] = len(bookmarks)
 		bookmarks = append(bookmarks, bookmark)
 	}
-	return bookmarks, rows.Err()
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	rows.Close()
+
+	if len(bookmarks) == 0 {
+		return bookmarks, nil
+	}
+
+	tagRows, err := s.db.Query(`
+		SELECT bookmark_id, tag
+		FROM bookmark_tags
+		ORDER BY bookmark_id, sort_order, tag
+	`)
+	if err != nil {
+		return nil, err
+	}
+	defer tagRows.Close()
+
+	for tagRows.Next() {
+		var bookmarkID int64
+		var tag string
+		if err := tagRows.Scan(&bookmarkID, &tag); err != nil {
+			return nil, err
+		}
+		if idx, ok := indexByID[bookmarkID]; ok {
+			bookmarks[idx].Tags = append(bookmarks[idx].Tags, tag)
+		}
+	}
+	return bookmarks, tagRows.Err()
 }
 
 func (s *Store) Get(id int64) (Bookmark, error) {
@@ -116,21 +249,91 @@ func (s *Store) Get(id int64) (Bookmark, error) {
 	err := s.db.QueryRow(`
 		SELECT id, url, title, environment, icon_url,
 		       CASE WHEN icon_data IS NULL THEN 0 ELSE 1 END,
+		       username, password, notes,
 		       created_at, updated_at
 		FROM bookmarks WHERE id = ?
-	`, id).Scan(&bookmark.ID, &bookmark.URL, &bookmark.Title, &bookmark.Environment, &bookmark.IconURL, &bookmark.HasCustomIcon, &bookmark.CreatedAt, &bookmark.UpdatedAt)
+	`, id).Scan(
+		&bookmark.ID, &bookmark.URL, &bookmark.Title, &bookmark.Environment,
+		&bookmark.IconURL, &bookmark.HasCustomIcon,
+		&bookmark.Username, &bookmark.Password, &bookmark.Notes,
+		&bookmark.CreatedAt, &bookmark.UpdatedAt,
+	)
 	if errors.Is(err, sql.ErrNoRows) {
 		return Bookmark{}, ErrNotFound
 	}
-	return bookmark, err
+	if err != nil {
+		return Bookmark{}, err
+	}
+
+	tags, err := s.listTags(id)
+	if err != nil {
+		return Bookmark{}, err
+	}
+	bookmark.Tags = tags
+	return bookmark, nil
+}
+
+func (s *Store) listTags(bookmarkID int64) ([]string, error) {
+	rows, err := s.db.Query(`
+		SELECT tag FROM bookmark_tags
+		WHERE bookmark_id = ?
+		ORDER BY sort_order, tag
+	`, bookmarkID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	tags := make([]string, 0)
+	for rows.Next() {
+		var tag string
+		if err := rows.Scan(&tag); err != nil {
+			return nil, err
+		}
+		tags = append(tags, tag)
+	}
+	return tags, rows.Err()
+}
+
+func replaceTagsTx(tx *sql.Tx, bookmarkID int64, tags []string) error {
+	if _, err := tx.Exec("DELETE FROM bookmark_tags WHERE bookmark_id = ?", bookmarkID); err != nil {
+		return err
+	}
+	seen := make(map[string]struct{}, len(tags))
+	order := 0
+	for _, raw := range tags {
+		tag := strings.TrimSpace(raw)
+		if tag == "" {
+			continue
+		}
+		key := strings.ToLower(tag)
+		if _, dup := seen[key]; dup {
+			continue
+		}
+		seen[key] = struct{}{}
+		if _, err := tx.Exec(
+			"INSERT OR IGNORE INTO bookmark_tags (bookmark_id, tag, sort_order) VALUES (?, ?, ?)",
+			bookmarkID, tag, order,
+		); err != nil {
+			return err
+		}
+		order++
+	}
+	return nil
 }
 
 func (s *Store) Create(input BookmarkInput, icon []byte) (Bookmark, error) {
+	tx, err := s.db.Begin()
+	if err != nil {
+		return Bookmark{}, err
+	}
+	defer tx.Rollback()
+
 	now := time.Now().UTC().Format(time.RFC3339Nano)
-	result, err := s.db.Exec(`
-		INSERT INTO bookmarks (url, title, environment, icon_url, icon_data, icon_mime, created_at, updated_at)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-	`, input.URL, input.Title, input.Environment, input.IconURL, nullableBytes(icon), iconMime(icon, input.IconMime), now, now)
+	result, err := tx.Exec(`
+		INSERT INTO bookmarks (url, title, environment, icon_url, icon_data, icon_mime, username, password, notes, created_at, updated_at)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+	`, input.URL, input.Title, input.Environment, input.IconURL, nullableBytes(icon), iconMime(icon, input.IconMime), input.Username, input.Password, input.Notes, now, now)
 	if err != nil {
 		return Bookmark{}, err
 	}
@@ -138,37 +341,58 @@ func (s *Store) Create(input BookmarkInput, icon []byte) (Bookmark, error) {
 	if err != nil {
 		return Bookmark{}, err
 	}
+	if err := replaceTagsTx(tx, id, input.Tags); err != nil {
+		return Bookmark{}, err
+	}
+	if err := tx.Commit(); err != nil {
+		return Bookmark{}, err
+	}
 	return s.Get(id)
 }
 
 func (s *Store) Update(id int64, input BookmarkInput, icon []byte) (Bookmark, error) {
-	if _, err := s.Get(id); err != nil {
+	tx, err := s.db.Begin()
+	if err != nil {
 		return Bookmark{}, err
 	}
+	defer tx.Rollback()
 
 	now := time.Now().UTC().Format(time.RFC3339Nano)
-	var err error
+	var result sql.Result
 	switch {
 	case len(icon) > 0:
-		_, err = s.db.Exec(`
+		result, err = tx.Exec(`
 			UPDATE bookmarks
-			SET url = ?, title = ?, environment = ?, icon_url = ?, icon_data = ?, icon_mime = ?, updated_at = ?
+			SET url = ?, title = ?, environment = ?, icon_url = ?, icon_data = ?, icon_mime = ?, username = ?, password = ?, notes = ?, updated_at = ?
 			WHERE id = ?
-		`, input.URL, input.Title, input.Environment, input.IconURL, icon, input.IconMime, now, id)
+		`, input.URL, input.Title, input.Environment, input.IconURL, icon, input.IconMime, input.Username, input.Password, input.Notes, now, id)
 	case input.ClearCustomIcon:
-		_, err = s.db.Exec(`
+		result, err = tx.Exec(`
 			UPDATE bookmarks
-			SET url = ?, title = ?, environment = ?, icon_url = ?, icon_data = NULL, icon_mime = '', updated_at = ?
+			SET url = ?, title = ?, environment = ?, icon_url = ?, icon_data = NULL, icon_mime = '', username = ?, password = ?, notes = ?, updated_at = ?
 			WHERE id = ?
-		`, input.URL, input.Title, input.Environment, input.IconURL, now, id)
+		`, input.URL, input.Title, input.Environment, input.IconURL, input.Username, input.Password, input.Notes, now, id)
 	default:
-		_, err = s.db.Exec(`
+		result, err = tx.Exec(`
 			UPDATE bookmarks
-			SET url = ?, title = ?, environment = ?, icon_url = ?, updated_at = ?
+			SET url = ?, title = ?, environment = ?, icon_url = ?, username = ?, password = ?, notes = ?, updated_at = ?
 			WHERE id = ?
-		`, input.URL, input.Title, input.Environment, input.IconURL, now, id)
+		`, input.URL, input.Title, input.Environment, input.IconURL, input.Username, input.Password, input.Notes, now, id)
 	}
 	if err != nil {
+		return Bookmark{}, err
+	}
+	affected, err := result.RowsAffected()
+	if err != nil {
+		return Bookmark{}, err
+	}
+	if affected == 0 {
+		return Bookmark{}, ErrNotFound
+	}
+	if err := replaceTagsTx(tx, id, input.Tags); err != nil {
+		return Bookmark{}, err
+	}
+	if err := tx.Commit(); err != nil {
 		return Bookmark{}, err
 	}
 	return s.Get(id)
@@ -231,7 +455,49 @@ func NormalizeInput(input BookmarkInput) (BookmarkInput, error) {
 		}
 		input.IconURL = normalizedIconURL
 	}
+
+	tags, err := NormalizeTags(input.Tags)
+	if err != nil {
+		return input, err
+	}
+	input.Tags = tags
+
+	input.Username = strings.TrimSpace(input.Username)
+	if len([]rune(input.Username)) > 120 {
+		return input, errors.New("用户名不能超过 120 个字符")
+	}
+	if len([]rune(input.Password)) > 256 {
+		return input, errors.New("密码不能超过 256 个字符")
+	}
+	input.Notes = strings.TrimSpace(input.Notes)
+	if len([]rune(input.Notes)) > 1000 {
+		return input, errors.New("备注不能超过 1000 个字符")
+	}
 	return input, nil
+}
+
+func NormalizeTags(rawTags []string) ([]string, error) {
+	tags := make([]string, 0, len(rawTags))
+	seen := make(map[string]struct{}, len(rawTags))
+	for _, raw := range rawTags {
+		tag := strings.TrimSpace(raw)
+		if tag == "" {
+			continue
+		}
+		if len([]rune(tag)) > 30 {
+			return nil, errors.New("每个标签不能超过 30 个字符")
+		}
+		key := strings.ToLower(tag)
+		if _, exists := seen[key]; exists {
+			continue
+		}
+		seen[key] = struct{}{}
+		tags = append(tags, tag)
+		if len(tags) > 10 {
+			return nil, errors.New("最多添加 10 个标签")
+		}
+	}
+	return tags, nil
 }
 
 func NormalizeURL(raw string) (string, error) {
@@ -281,7 +547,12 @@ func SuggestedTitle(pageURL string) string {
 }
 
 func IsConflict(err error) bool {
-	return err != nil && strings.Contains(strings.ToLower(err.Error()), "unique constraint failed")
+	if err == nil {
+		return false
+	}
+	lower := strings.ToLower(err.Error())
+	return strings.Contains(lower, "unique constraint failed: bookmarks.url") ||
+		(strings.Contains(lower, "unique constraint failed") && !strings.Contains(lower, "bookmark_tags"))
 }
 
 func nullableBytes(data []byte) any {

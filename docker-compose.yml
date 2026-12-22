@@ -7,6 +7,12 @@ services:
     restart: unless-stopped
     ports:
       - "${ADMIN_DOCK_PORT:-3000}:3000"
+    environment:
+      AUTH_USERNAME: "${AUTH_USERNAME:-}"
+      AUTH_PASSWORD: "${AUTH_PASSWORD:-}"
+      AUTH_SECRET: "${AUTH_SECRET:-}"
+      AUTH_SESSION_TTL: "${AUTH_SESSION_TTL:-}"
+      AUTH_COOKIE_SECURE: "${AUTH_COOKIE_SECURE:-}"
     volumes:
       - admin-dock-data:/data
     healthcheck:

@@ -1,6 +1,7 @@
 node_modules/
 client/dist/
 data/
+.env
 .DS_Store
 *.log
 coverage/

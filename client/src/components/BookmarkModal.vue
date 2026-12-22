@@ -8,16 +8,20 @@ const props = defineProps({
   open: { type: Boolean, default: false },
   bookmark: { type: Object, default: null },
   saving: { type: Boolean, default: false },
+  availableTags: { type: Array, default: () => [] },
 })
 
 const emit = defineEmits(['close', 'submit', 'error'])
 const urlInput = ref(null)
 const fileInput = ref(null)
+const tagInput = ref(null)
 const previewState = ref('idle')
 const titleTouched = ref(false)
 const iconData = ref('')
 const iconMime = ref('')
 const clearCustomIcon = ref(false)
+const tagDraft = ref('')
+const showPassword = ref(false)
 let previewTimer
 let previewRequest = 0
 
@@ -26,6 +30,10 @@ const form = reactive({
   title: '',
   environment: 'prod',
   iconUrl: '',
+  tags: [],
+  username: '',
+  password: '',
+  notes: '',
 })
 
 const isEditing = computed(() => Boolean(props.bookmark))
@@ -45,12 +53,30 @@ const previewMessage = computed(() => ({
   error: '暂时无法识别，可继续手动填写',
 }[previewState.value]))
 
+const suggestedTags = computed(() => {
+  const selected = new Set(form.tags.map((tag) => tag.toLocaleLowerCase('zh-CN')))
+  const keyword = tagDraft.value.trim().toLocaleLowerCase('zh-CN')
+  return props.availableTags
+    .filter((tag) => {
+      const lower = tag.toLocaleLowerCase('zh-CN')
+      if (selected.has(lower)) return false
+      return !keyword || lower.includes(keyword)
+    })
+    .slice(0, 12)
+})
+
 function resetForm() {
   const bookmark = props.bookmark
   form.url = bookmark?.url || ''
   form.title = bookmark?.title || ''
   form.environment = bookmark?.environment || 'prod'
   form.iconUrl = bookmark?.iconUrl || ''
+  form.tags = Array.isArray(bookmark?.tags) ? [...bookmark.tags] : []
+  form.username = bookmark?.username || ''
+  form.password = bookmark?.password || ''
+  form.notes = bookmark?.notes || ''
+  tagDraft.value = ''
+  showPassword.value = false
   titleTouched.value = Boolean(bookmark?.title)
   iconData.value = ''
   iconMime.value = ''
@@ -61,11 +87,9 @@ function resetForm() {
 watch(() => props.open, async (open) => {
   if (open) {
     resetForm()
-    document.body.classList.add('modal-open')
     await nextTick()
     urlInput.value?.focus()
   } else {
-    document.body.classList.remove('modal-open')
     clearTimeout(previewTimer)
   }
 })
@@ -103,6 +127,58 @@ async function runPreview(normalizeURL = true) {
 
 function onTitleInput() {
   titleTouched.value = true
+}
+
+function addTagsFromText(rawText) {
+  const parts = String(rawText || '').split(/[,，]+/)
+  const selected = new Set(form.tags.map((tag) => tag.toLocaleLowerCase('zh-CN')))
+  for (const part of parts) {
+    const tag = part.trim()
+    if (!tag) continue
+    if (Array.from(tag).length > 30) {
+      emit('error', '每个标签不能超过 30 个字符')
+      return false
+    }
+    const lower = tag.toLocaleLowerCase('zh-CN')
+    if (selected.has(lower)) continue
+    if (form.tags.length >= 10) {
+      emit('error', '最多添加 10 个标签')
+      return false
+    }
+    form.tags.push(tag)
+    selected.add(lower)
+  }
+  return true
+}
+
+function onTagKeydown(event) {
+  if (event.isComposing || event.keyCode === 229) return
+  if (event.key === 'Enter' || event.key === ',' || event.key === '，') {
+    event.preventDefault()
+    if (tagDraft.value.trim()) {
+      if (addTagsFromText(tagDraft.value)) tagDraft.value = ''
+    }
+    return
+  }
+  if (event.key === 'Backspace' && !tagDraft.value && form.tags.length) {
+    form.tags.pop()
+  }
+}
+
+function onTagBlur() {
+  if (!tagDraft.value.trim()) return
+  if (addTagsFromText(tagDraft.value)) tagDraft.value = ''
+}
+
+function pickSuggestedTag(tag) {
+  if (addTagsFromText(tag)) {
+    tagDraft.value = ''
+    tagInput.value?.focus()
+  }
+}
+
+function removeTag(index) {
+  form.tags.splice(index, 1)
 }
 
 async function onFileChange(event) {
@@ -145,6 +221,10 @@ function close() {
 }
 
 async function submit() {
+  if (tagDraft.value.trim()) {
+    if (!addTagsFromText(tagDraft.value)) return
+    tagDraft.value = ''
+  }
   if (!form.url.trim()) {
     emit('error', '请填写网址')
     urlInput.value?.focus()
@@ -163,6 +243,10 @@ async function submit() {
     iconData: iconData.value,
     iconMime: iconMime.value,
     clearCustomIcon: clearCustomIcon.value,
+    tags: [...form.tags],
+    username: form.username.trim(),
+    password: form.password,
+    notes: form.notes.trim(),
   })
 }
 
@@ -173,7 +257,6 @@ function onKeydown(event) {
 onMounted(() => document.addEventListener('keydown', onKeydown))
 onBeforeUnmount(() => {
   document.removeEventListener('keydown', onKeydown)
-  document.body.classList.remove('modal-open')
   clearTimeout(previewTimer)
 })
 </script>
@@ -259,6 +342,113 @@ onBeforeUnmount(() => {
                 </label>
               </div>
             </fieldset>
+
+            <div class="form-field">
+              <label for="bookmark-tags">
+                标签
+                <span>可选，回车或逗号添加多个，最多 10 个</span>
+              </label>
+              <div class="tag-editor" @click="tagInput?.focus()">
+                <SvgIcon name="tag" :size="16" class="tag-editor-icon" />
+                <span v-for="(tag, index) in form.tags" :key="tag" class="tag-chip">
+                  {{ tag }}
+                  <button
+                    type="button"
+                    class="tag-chip-remove"
+                    :aria-label="`移除标签 ${tag}`"
+                    @click.stop="removeTag(index)"
+                  >
+                    <SvgIcon name="close" :size="11" />
+                  </button>
+                </span>
+                <input
+                  id="bookmark-tags"
+                  ref="tagInput"
+                  v-model="tagDraft"
+                  type="text"
+                  maxlength="30"
+                  autocomplete="off"
+                  :disabled="form.tags.length >= 10"
+                  :placeholder="form.tags.length ? '继续输入标签…' : '例如：监控、运维、数据库'"
+                  @keydown="onTagKeydown"
+                  @blur="onTagBlur"
+                />
+              </div>
+              <div v-if="suggestedTags.length && form.tags.length < 10" class="tag-suggestions">
+                <span class="tag-suggestions-label">常用标签：</span>
+                <button
+                  v-for="tag in suggestedTags"
+                  :key="tag"
+                  type="button"
+                  class="tag-suggestion-pill"
+                  @mousedown.prevent="pickSuggestedTag(tag)"
+                >
+                  + {{ tag }}
+                </button>
+              </div>
+            </div>
+
+            <div class="form-field credential-grid">
+              <div class="credential-col">
+                <label for="bookmark-username">
+                  用户名
+                  <span>可选</span>
+                </label>
+                <div class="input-shell">
+                  <SvgIcon name="user" :size="17" />
+                  <input
+                    id="bookmark-username"
+                    v-model="form.username"
+                    type="text"
+                    maxlength="120"
+                    autocomplete="off"
+                    placeholder="例如：admin"
+                  />
+                </div>
+              </div>
+
+              <div class="credential-col">
+                <label for="bookmark-password">
+                  密码
+                  <span>可选</span>
+                </label>
+                <div class="input-shell">
+                  <SvgIcon name="lock" :size="17" />
+                  <input
+                    id="bookmark-password"
+                    v-model="form.password"
+                    :type="showPassword ? 'text' : 'password'"
+                    maxlength="256"
+                    autocomplete="new-password"
+                    placeholder="用于卡片快捷复制"
+                  />
+                  <button
+                    type="button"
+                    class="input-action-button"
+                    :aria-label="showPassword ? '隐藏密码' : '显示密码'"
+                    @click="showPassword = !showPassword"
+                  >
+                    <SvgIcon :name="showPassword ? 'eye-off' : 'eye'" :size="15" />
+                  </button>
+                </div>
+              </div>
+            </div>
+
+            <div class="form-field">
+              <label for="bookmark-notes">
+                备注
+                <span>可选，支持多行说明</span>
+              </label>
+              <div class="textarea-shell">
+                <textarea
+                  id="bookmark-notes"
+                  v-model="form.notes"
+                  rows="2"
+                  maxlength="1000"
+                  placeholder="例如：需连接内网 VPN，或记录环境用途与注意事项"
+                />
+              </div>
+            </div>
 
             <div class="form-field icon-field">
               <label>
